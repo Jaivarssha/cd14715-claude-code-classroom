@@ -7,6 +7,7 @@ import { mcpServersConfig } from './config/mcp.config.js';
 import { ReviewReportSchema, ReviewReportJSONSchema, type ReviewReport } from './types/index.js';
 import { buildSdkEnv } from './utils/sdk-env.js';
 import { logger } from './utils/logger.js';
+import { RateLimiter, type RateLimiterConfig } from './utils/rate-limiter.js';
 
 /**
  * Orchestrator configuration options
@@ -14,6 +15,7 @@ import { logger } from './utils/logger.js';
 export interface OrchestratorOptions {
   model?: string;
   maxTurns?: number;
+  rateLimit?: Partial<RateLimiterConfig>;
 }
 
 /**
@@ -24,11 +26,11 @@ export class CodeReviewOrchestrator {
   private model: string;
   private maxTurns: number;
   private agents: Record<string, AgentDefinition>;
-
+  private rateLimiter: RateLimiter;
   constructor(options: OrchestratorOptions = {}) {
     this.model = options.model ?? process.env.ANTHROPIC_MODEL ?? 'claude-sonnet-5-5';
     this.maxTurns = options.maxTurns ?? 30;
-
+    this.rateLimiter = new RateLimiter(options.rateLimit);
     this.agents = {
       'code-quality-analyzer': codeQualityAnalyzer,
       'test-coverage-analyzer': testCoverageAnalyzer,
@@ -49,6 +51,7 @@ export class CodeReviewOrchestrator {
     prNumber: number
   ): Promise<ReviewReport> {
     const startTime = Date.now();
+    await this.rateLimiter.acquire(5000);
 
     logger.info(`Starting review for ${owner}/${repo} PR #${prNumber}`);
 
@@ -103,9 +106,13 @@ Pull request number: ${prNumber}
       logger.info(`Review completed for ${owner}/${repo} PR #${prNumber}`);
 
       return result.data;
-    }   catch (error) {
-      logger.error('Pull request review failed:', error);
-      throw error;
+    }          catch (error) {
+        logger.error('Pull request review failed:', error);
+        throw error;
+      } finally {
+        this.rateLimiter.release();
+      }
+    
     }
   }
-}
+

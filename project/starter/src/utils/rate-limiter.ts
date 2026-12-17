@@ -142,13 +142,11 @@ return (
    * and there's a queued waiter.
    */
   private async waitForSlot(): Promise<void> {
-    // TODO: Implement waitForSlot
-    // Hint: Create a new Promise and add its resolve function to waitQueue
-    // The resolve function will be called by release()
+  return new Promise<void>((resolve) => {
+    this.waitQueue.push(resolve);
+  });
 
-    throw new Error('Not implemented');
   }
-
   /**
    * Wait until rate limits allow the request to proceed
    *
@@ -188,13 +186,11 @@ return (
    * count requests in the current 60-second window.
    */
   private pruneOldRecords(): void {
-    // TODO: Implement pruneOldRecords
-    // Steps:
-    // 1. Calculate the cutoff timestamp: Date.now() - 60000
-    // 2. Filter requestHistory to keep only records where timestamp > cutoff
-    // Hint: Use Array.filter()
+  const cutoff = Date.now() - 60000;
 
-    throw new Error('Not implemented');
+  this.requestHistory = this.requestHistory.filter(
+    (record) => record.timestamp > cutoff
+  );
   }
 }
 
@@ -203,23 +199,20 @@ return (
  *
  * This is a convenience function for applying rate limiting to any async operation.
  */
-export function withRateLimit<T>(
+export async function withRateLimit<T>(
   rateLimiter: RateLimiter,
   fn: () => Promise<T>,
   estimatedTokens: number = 1000
 ): Promise<T> {
-  return new Promise(async (resolve, reject) => {
-    try {
-      await rateLimiter.acquire(estimatedTokens);
-      const result = await fn();
-      rateLimiter.release();
-      resolve(result);
-    } catch (error) {
-      rateLimiter.release();
-      reject(error);
-    }
-  });
+  await rateLimiter.acquire(estimatedTokens);
+
+  try {
+    return await fn();
+  } finally {
+    rateLimiter.release();
+  }
 }
+
 
 // Global rate limiter instance
 export const globalRateLimiter = new RateLimiter();
