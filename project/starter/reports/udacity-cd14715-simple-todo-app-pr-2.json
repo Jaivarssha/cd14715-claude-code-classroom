@@ -1,0 +1,255 @@
+{
+  "pullRequest": {
+    "owner": "udacity",
+    "repo": "cd14715-simple-todo-app",
+    "number": 2
+  },
+  "fileReviews": [
+    {
+      "file": "src/todo.ts",
+      "codeQuality": {
+        "file": "src/todo.ts",
+        "issues": [
+          {
+            "line": 121,
+            "severity": "critical",
+            "category": "security",
+            "description": "searchTodos interpolates keyword into a LIKE query twice with no escaping or parameter binding. Payloads such as ' OR '1'='1 return every row; stacked or UNION payloads may read or modify other data.",
+            "suggestion": "Use db.query('SELECT * FROM todos WHERE title LIKE $1 OR description LIKE $1', [`%${keyword}%`])."
+          },
+          {
+            "line": 132,
+            "severity": "critical",
+            "category": "security",
+            "description": "searchTodosByStatus concatenates an unquoted string parameter into SQL. Values like 'true OR 1=1' or '1; DROP TABLE todos' execute as SQL.",
+            "suggestion": "Change the parameter to boolean and use db.query('SELECT * FROM todos WHERE completed = $1', [completed]). Parse query-string input at the API boundary."
+          },
+          {
+            "line": 143,
+            "severity": "critical",
+            "category": "security",
+            "description": "getTodosByUser interpolates userId inside quotes. A value like x' OR '1'='1 returns all users' todos, which is an authorization bypass across the user_todos join.",
+            "suggestion": "Use db.query('... WHERE ut.user_id = $1', [userId])."
+          },
+          {
+            "line": 130,
+            "severity": "high",
+            "category": "bug-risk",
+            "description": "searchTodosByStatus takes completed: string, but Todo.completed and updateTodoStatus use boolean. The type mismatch hides invalid input from the compiler; an empty string yields a SQL syntax error.",
+            "suggestion": "Type the parameter as boolean and validate at the boundary."
+          },
+          {
+            "line": 115,
+            "severity": "high",
+            "category": "best-practice",
+            "description": "The three new functions break the parameterized-query convention used by createTodo, getTodoById, updateTodoStatus and deleteTodo. The file header still claims a 'secure implementation'.",
+            "suggestion": "Convert all three to the db.query(text, params) form. Consider a lint rule (eslint-plugin-security or similar) that flags template literals or concatenation passed to db.query."
+          },
+          {
+            "line": 119,
+            "severity": "high",
+            "category": "bug-risk",
+            "description": "None of the new functions validates input. An empty keyword matches every row via LIKE '%%'. Keywords and userIds are not length-capped or checked for empty values.",
+            "suggestion": "Add a validator in the style of validateTodoInput that trims, rejects empty values and caps length; throw Error('Invalid search input')."
+          },
+          {
+            "line": 121,
+            "severity": "medium",
+            "category": "bug-risk",
+            "description": "LIKE wildcards (% and _) in the keyword are not escaped, so searching for '100%' or 'my_task' matches unintended rows. Keywords containing HTML special characters also won't match stored values, which are HTML-escaped by sanitizeInput.",
+            "suggestion": "Escape \\, % and _ in the keyword and add ESCAPE '\\'. Decide deliberately whether to apply sanitizeInput to the keyword to match stored values."
+          },
+          {
+            "line": 123,
+            "severity": "low",
+            "category": "maintainability",
+            "description": "The VULNERABILITY/VULNERABLE comments describe known defects in shipped code, and the rows as Todo[] casts hide the snake_case created_at to createdAt mismatch.",
+            "suggestion": "Remove the comments after fixing the queries. Centralize row mapping in one helper."
+          },
+          {
+            "line": 119,
+            "severity": "low",
+            "category": "performance",
+            "description": "The search queries have no ORDER BY and no LIMIT, so results are unordered and unbounded, unlike getAllTodos.",
+            "suggestion": "Add ORDER BY created_at DESC and a LIMIT/OFFSET default if callers do not need unbounded results."
+          }
+        ],
+        "overallScore": 10,
+        "summary": "Adds three search functions (searchTodos, searchTodosByStatus, getTodosByUser) that build SQL by string interpolation or concatenation. Each is a directly exploitable SQL injection. The rest of the file uses parameterized queries, so the new code breaks the file's own convention. Not mergeable as is."
+      },
+      "testCoverage": {
+        "file": "src/todo.ts",
+        "hasTests": true,
+        "testFiles": [
+          "src/todo.test.ts"
+        ],
+        "untestedPaths": [
+          {
+            "type": "function",
+            "location": "src/todo.ts:119-124 (searchTodos)",
+            "priority": "critical",
+            "reasoning": "Injection-prone search with no test coverage; a regression or the existing bug goes unnoticed.",
+            "suggestedTest": "Mock db.query; assert keyword is passed as a bound param and not interpolated into the SQL string for payload \"' OR '1'='1\". Expect this to fail on the current code."
+          },
+          {
+            "type": "function",
+            "location": "src/todo.ts:130-135 (searchTodosByStatus)",
+            "priority": "critical",
+            "reasoning": "Unquoted concatenation with no tests; invalid values such as '' or 'true OR 1=1' are not exercised.",
+            "suggestedTest": "it.each(['true','false']) accepts; it.each(['', 'abc', 'true OR 1=1']) rejects or binds safely."
+          },
+          {
+            "type": "function",
+            "location": "src/todo.ts:141-146 (getTodosByUser)",
+            "priority": "critical",
+            "reasoning": "User-scoped query with an authorization-bypass injection path and no tests.",
+            "suggestedTest": "Mock db.query; assert userId is bound as a parameter for payload \"x' OR '1'='1\"; test O'Brien, empty string and unknown user returning []."
+          },
+          {
+            "type": "edge-case",
+            "location": "src/todo.ts:121, 132, 143",
+            "priority": "high",
+            "reasoning": "Empty keyword, LIKE wildcards, single quotes and non-boolean completed values are unhandled and untested.",
+            "suggestedTest": "Edge-case tests for '', '%', '_', \"O'Brien\" and non-boolean inputs."
+          },
+          {
+            "type": "edge-case",
+            "location": "src/todo.ts:119-146 (db error propagation)",
+            "priority": "medium",
+            "reasoning": "Errors from db.query are not verified to propagate to callers.",
+            "suggestedTest": "mockRejectedValue on db.query; expect the function to reject with the same error."
+          }
+        ],
+        "coverageEstimate": 0,
+        "summary": "Per the test-coverage analyzer, src/todo.test.ts exists with 6 pre-existing tests covering validateTodoInput and sanitizeInput only, and the agent reports all 6 pass. The PR adds no tests. None of the three new functions is imported or tested, so coverage of the new code is 0%. The agent's jest run (todo.ts at 38% line coverage) is reported by the subagent and was not independently re-run by the coordinator. Recommended injection tests are expected to fail against the current implementation, which is the intended signal."
+      },
+      "refactorings": {
+        "file": "src/todo.ts",
+        "suggestions": [
+          {
+            "type": "pattern-improvement",
+            "location": "src/todo.ts:119-146",
+            "impact": "high",
+            "description": "Parameterize all three search queries. This is a security fix that changes the db.query call signature to (sql, params).",
+            "before": "const query = `SELECT * FROM todos WHERE title LIKE '%${keyword}%' OR description LIKE '%${keyword}%'`;\nconst rows = await db.query(query);",
+            "after": "const rows = await db.query('SELECT * FROM todos WHERE title LIKE $1 OR description LIKE $1', [`%${keyword}%`]);",
+            "benefits": "Eliminates SQL injection in all three functions and matches the file's existing convention. Any test asserting on SQL text will need updating. Confirm the database dialect: ILIKE is Postgres-specific."
+          },
+          {
+            "type": "simplify",
+            "location": "src/todo.ts:130-135",
+            "impact": "medium",
+            "description": "Retype searchTodosByStatus to take boolean, matching Todo.completed and updateTodoStatus. This changes the public signature, so check callers.",
+            "before": "export async function searchTodosByStatus(completed: string): Promise<Todo[]> {",
+            "after": "export async function searchTodosByStatus(completed: boolean): Promise<Todo[]> {",
+            "benefits": "The compiler rejects arbitrary strings and the API is consistent."
+          },
+          {
+            "type": "extract-function",
+            "location": "src/todo.ts:82, 96, 123, 134, 145",
+            "impact": "low",
+            "description": "Extract a shared queryTodos(query, params) helper so the rows-as-Todo[] cast and the parameter pattern live in one place. Optional; consider limiting it to the new functions in this PR.",
+            "before": "const rows = await db.query(query, params);\nreturn rows as Todo[];",
+            "after": "async function queryTodos(query: string, params: unknown[] = []): Promise<Todo[]> {\n  const rows = await db.query(query, params);\n  return rows as Todo[];\n}",
+            "benefits": "Single place to add row mapping (created_at to createdAt) and to enforce the (sql, params) form."
+          },
+          {
+            "type": "simplify",
+            "location": "src/todo.ts:115-146",
+            "impact": "low",
+            "description": "Remove the VULNERABILITY/VULNERABLE comments and update the file header once the queries are fixed.",
+            "before": "/**\n * Searches todos by keyword\n * ⚠️ VULNERABILITY: SQL injection through string concatenation\n */",
+            "after": "/**\n * Searches todos by keyword (case-insensitive match on title or description)\n */",
+            "benefits": "Comments describe actual behavior instead of known defects."
+          },
+          {
+            "type": "modernize",
+            "location": "src/todo.ts:119-146",
+            "impact": "low",
+            "description": "Add ORDER BY created_at DESC (qualified as t.created_at in the join) for deterministic results. Changes row order; confirm callers do not depend on current order.",
+            "before": "SELECT * FROM todos WHERE title LIKE ...",
+            "after": "SELECT * FROM todos WHERE title LIKE $1 OR description LIKE $1 ORDER BY created_at DESC",
+            "benefits": "Consistent result order matching getAllTodos."
+          }
+        ],
+        "summary": "Three security-fix refactorings are required before merge: parameterize all three queries and retype searchTodosByStatus. The remaining suggestions are optional cleanups: a shared query helper, comment removal, ordering and LIKE-wildcard escaping (the last is a behavior change)."
+      }
+    }
+  ],
+  "summary": {
+    "totalFiles": 1,
+    "overallScore": 10,
+    "criticalIssues": 3,
+    "highPriorityTests": 3,
+    "refactoringOpportunities": 6
+  },
+  "recommendations": [
+    {
+      "priority": "critical",
+      "category": "security",
+      "description": "Block merge. Parameterize searchTodos, searchTodosByStatus and getTodosByUser using $n placeholders and db.query(sql, params). Each of the three functions is a SQL injection, and getTodosByUser is also an authorization bypass.",
+      "files": [
+        "src/todo.ts"
+      ]
+    },
+    {
+      "priority": "critical",
+      "category": "testing",
+      "description": "Add injection and edge-case tests for all three new functions, mocking db.query and asserting that user input is bound as a parameter. Expect these to fail until the queries are fixed. Coverage of the new code is currently 0%.",
+      "files": [
+        "src/todo.test.ts",
+        "src/todo.ts"
+      ]
+    },
+    {
+      "priority": "high",
+      "category": "type-safety",
+      "description": "Change searchTodosByStatus to take boolean instead of string, aligning it with Todo.completed and updateTodoStatus. Check all callers.",
+      "files": [
+        "src/todo.ts"
+      ]
+    },
+    {
+      "priority": "high",
+      "category": "validation",
+      "description": "Add input validation to all search functions: reject empty keywords and userIds, and cap lengths in the style of validateTodoInput.",
+      "files": [
+        "src/todo.ts"
+      ]
+    },
+    {
+      "priority": "medium",
+      "category": "correctness",
+      "description": "Decide on LIKE wildcard escaping and the HTML-escaping mismatch between stored (sanitizeInput-escaped) titles and raw search keywords. Confirm the database dialect before choosing ILIKE versus LIKE.",
+      "files": [
+        "src/todo.ts"
+      ]
+    },
+    {
+      "priority": "medium",
+      "category": "security-process",
+      "description": "Enforce the parameterized-query convention with tooling (lint rule or CodeQL SQL-injection queries in CI) so this class of bug is caught automatically.",
+      "files": [
+        "src/todo.ts"
+      ]
+    },
+    {
+      "priority": "low",
+      "category": "maintainability",
+      "description": "Remove the VULNERABILITY comments and the 'secure implementation' header claim, add ORDER BY and LIMIT to search queries, and optionally extract a shared query helper.",
+      "files": [
+        "src/todo.ts"
+      ]
+    }
+  ],
+  "metadata": {
+    "analyzedAt": "2026-12-16T00:00:00Z",
+    "duration": 0,
+    "agentVersions": {
+      "code-quality-analyzer": "unknown",
+      "test-coverage-analyzer": "unknown",
+      "refactoring-suggester": "unknown",
+      "coordinator": "lead"
+    }
+  }
+}
