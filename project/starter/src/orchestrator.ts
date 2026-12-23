@@ -7,6 +7,7 @@ import { mcpServersConfig } from './config/mcp.config.js';
 import { ReviewReportSchema, ReviewReportJSONSchema, type ReviewReport } from './types/index.js';
 import { buildSdkEnv } from './utils/sdk-env.js';
 import { logger } from './utils/logger.js';
+import { formatError } from './utils/error-handler.js';
 import { RateLimiter, type RateLimiterConfig } from './utils/rate-limiter.js';
 
 /**
@@ -117,7 +118,7 @@ Pull request number: ${prNumber}
 
       return result.data;
       } catch (error) {
-        logger.error('Pull request review failed:', error);
+        logger.error('Pull request review failed:', formatError(error));
         throw error;
       } finally {
         this.rateLimiter.release();

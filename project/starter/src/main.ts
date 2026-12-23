@@ -1,7 +1,7 @@
 
 import * as dotenv from 'dotenv';
 import { CodeReviewOrchestrator } from './orchestrator.js';
-import { ReportGenerator, logger } from './utils/index.js';
+import { ReportGenerator, logger, formatError } from './utils/index.js';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -95,7 +95,7 @@ async function main() {
     logger.info('All three reports generated successfully.');
     console.log('Reports saved in the reports/ directory.');
   } catch (error) {
-    logger.error('Project execution failed:', error);
+    logger.error('Project execution failed:', formatError(error));
     process.exitCode = 1;
   }
 }

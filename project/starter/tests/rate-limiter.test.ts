@@ -56,4 +56,34 @@ describe('RateLimiter', () => {
     await expect(withRateLimit(limiter, operation)).resolves.toBe('success');
     expect(limiter.getStatus().activeRequests).toBe(0);
   });
+
+  it('should never exceed the concurrent request limit', async () => {
+    const limiter = new RateLimiter({
+      maxRequestsPerMinute: 20,
+      maxTokensPerMinute: 20000,
+      maxConcurrent: 2
+    });
+
+    const acquisitions = Array.from(
+      { length: 5 },
+      () => limiter.acquire(100)
+    );
+
+    expect(limiter.getStatus().activeRequests).toBe(2);
+
+    // Release slots one at a time and allow queued requests to acquire them.
+    for (let i = 0; i < 3; i++) {
+      limiter.release();
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      expect(limiter.getStatus().activeRequests).toBe(2);
+    }
+
+    await Promise.all(acquisitions);
+
+    limiter.release();
+    limiter.release();
+
+    expect(limiter.getStatus().activeRequests).toBe(0);
+  });
+
 });

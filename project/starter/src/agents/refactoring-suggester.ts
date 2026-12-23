@@ -4,7 +4,7 @@ import { refactoringSuggesterPrompt } from '../prompts/refactoring-suggester.pro
 export const refactoringSuggester: AgentDefinition = {
   description:
     'Identifies safe code refactoring opportunities that improve structure, readability, and maintainability without changing behavior.',
-  model: 'sonnet',
-  tools: ['Read', 'Grep', 'Glob', 'Bash'],
+  model: 'inherit',
+  tools: ['Read', 'Grep', 'Glob', 'Bash', 'Skill'],
   prompt: refactoringSuggesterPrompt,
 };

@@ -54,21 +54,28 @@ export class RateLimiter {
    *
    * @param estimatedTokens - Estimated tokens for this request
    */
-async acquire(estimatedTokens: number = 1000): Promise<void> {
-  while (this.activeRequests >= this.config.maxConcurrent) {
-    await this.waitForSlot();
+  async acquire(estimatedTokens: number = 1000): Promise<void> {
+    if (estimatedTokens > this.config.maxTokensPerMinute) {
+      throw new Error('Estimated tokens exceed the configured per-minute token limit.');
+    }
+
+    while (!this.canProceed(estimatedTokens)) {
+      if (this.activeRequests >= this.config.maxConcurrent) {
+        await this.waitForSlot();
+      } else {
+        await this.waitForRateLimit(estimatedTokens);
+      }
+    }
+
+    // No await between the final check and reserving the request.
+    this.activeRequests++;
+
+    this.requestHistory.push({
+      timestamp: Date.now(),
+      tokens: estimatedTokens
+    });
   }
 
-  await this.waitForRateLimit(estimatedTokens);
-
-  this.activeRequests++;
-
-  this.requestHistory.push({
-    timestamp: Date.now(),
-    tokens: estimatedTokens
-  });
-
-}
   /**
    * Release a request slot after completion
    * @param actualTokens - Actual tokens used (updates estimate)
@@ -157,26 +164,34 @@ return (
    * @param estimatedTokens - Estimated tokens for the request
    */
   private async waitForRateLimit(estimatedTokens: number): Promise<void> {
-  while (!this.canProceed(estimatedTokens)) {
-  this.pruneOldRecords();
+    while (true) {
+      this.pruneOldRecords();
 
-  if (this.requestHistory.length === 0) {
-    break;
+      const requestsInWindow = this.requestHistory.length;
+      const tokensInWindow = this.requestHistory.reduce(
+        (sum, record) => sum + record.tokens,
+        0
+      );
+
+      if (
+        requestsInWindow < this.config.maxRequestsPerMinute &&
+        tokensInWindow + estimatedTokens <= this.config.maxTokensPerMinute
+      ) {
+        return;
+      }
+
+      const oldestRequest = this.requestHistory[0];
+
+      if (!oldestRequest) {
+        throw new Error('Unable to satisfy the configured rate limits.');
+      }
+
+      const waitTime = oldestRequest.timestamp + 60000 - Date.now() + 100;
+      const sleepTime = Math.min(Math.max(100, waitTime), 5000);
+
+      await new Promise<void>((resolve) => setTimeout(resolve, sleepTime));
+    }
   }
-
-  const oldestRequest = this.requestHistory[0];
-
-  if (!oldestRequest) {
-    break;
-  }
-
-  const waitTime = oldestRequest.timestamp + 60000 - Date.now() + 100;
-
-  const sleepTime = Math.min(Math.max(100, waitTime), 5000);
-
-  await new Promise<void>((resolve) => setTimeout(resolve, sleepTime));
-}
-};
 
 
   /**

@@ -4,7 +4,7 @@ import { testCoverageAnalyzerPrompt } from '../prompts/test-coverage-analyzer.pr
 export const testCoverageAnalyzer: AgentDefinition = {
   description:
     'Evaluates test coverage, missing test scenarios, regression risks, and test quality in pull requests.',
-  model: 'sonnet',
-  tools: ['Read', 'Grep', 'Glob', 'Bash'],
+  model: 'inherit',
+  tools: ['Read', 'Grep', 'Glob', 'Bash', 'Skill'],
   prompt: testCoverageAnalyzerPrompt,
 };

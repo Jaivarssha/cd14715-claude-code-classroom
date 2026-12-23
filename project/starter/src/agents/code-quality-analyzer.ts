@@ -4,7 +4,7 @@ import { codeQualityAnalyzerPrompt } from '../prompts/code-quality-analyzer.prom
 export const codeQualityAnalyzer: AgentDefinition = {
   description:
     'Identifies actual code defects, functional bugs, security vulnerabilities, and correctness issues in pull requests.',
-  model: 'sonnet',
+  model: 'inherit',
   tools: ['Read', 'Grep', 'Glob', 'Bash', 'Skill'],
   prompt: codeQualityAnalyzerPrompt,
 };
