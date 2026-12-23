@@ -78,22 +78,32 @@ Pull request number: ${prNumber}
             schema: ReviewReportJSONSchema
           },
           env: buildSdkEnv(),
-          permissionMode: 'bypassPermissions',
-          allowDangerouslySkipPermissions: true
+
+          settingSources: ['project'],
+          allowedTools: [
+            'Task',
+            'Skill',
+            'Read',
+            'Grep',
+            'Glob',
+            'mcp__github__get_pull_request',
+            'mcp__github__get_pull_request_files',
+            'mcp__github__get_file_contents',
+            'mcp__eslint__lint-files'
+          ],
+          permissionMode: 'default'
         }
       });
 
       let structuredOutput: unknown;
 
-            for await (const message of response) {
+      for await (const message of response) {
         if (message.type === 'result' && message.subtype === 'success') {
           structuredOutput = message.structured_output;
         }
       }
 
-
-
-           if (!structuredOutput) {
+      if (!structuredOutput) {
         throw new Error('Claude did not return a structured review report');
       }
 
@@ -106,13 +116,11 @@ Pull request number: ${prNumber}
       logger.info(`Review completed for ${owner}/${repo} PR #${prNumber}`);
 
       return result.data;
-    }          catch (error) {
+      } catch (error) {
         logger.error('Pull request review failed:', error);
         throw error;
       } finally {
         this.rateLimiter.release();
       }
-    
     }
   }
-
