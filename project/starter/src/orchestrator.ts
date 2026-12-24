@@ -7,7 +7,6 @@ import { mcpServersConfig } from './config/mcp.config.js';
 import { ReviewReportSchema, ReviewReportJSONSchema, type ReviewReport } from './types/index.js';
 import { buildSdkEnv } from './utils/sdk-env.js';
 import { logger } from './utils/logger.js';
-import { formatError } from './utils/error-handler.js';
 import { RateLimiter, type RateLimiterConfig } from './utils/rate-limiter.js';
 
 /**
@@ -99,8 +98,17 @@ Pull request number: ${prNumber}
       let structuredOutput: unknown;
 
       for await (const message of response) {
-        if (message.type === 'result' && message.subtype === 'success') {
-          structuredOutput = message.structured_output;
+        if (message.type === 'result') {
+          if (message.subtype === 'success') {
+            structuredOutput = message.structured_output;
+          } else {
+            const details =
+              'errors' in message && message.errors?.length
+                ? message.errors.join('; ')
+                : `Claude request ended with status: ${message.subtype}. Check the API configuration and review limits, then try again.`;
+
+            throw new Error(details);
+          }
         }
       }
 
@@ -117,9 +125,6 @@ Pull request number: ${prNumber}
       logger.info(`Review completed for ${owner}/${repo} PR #${prNumber}`);
 
       return result.data;
-      } catch (error) {
-        logger.error('Pull request review failed:', formatError(error));
-        throw error;
       } finally {
         this.rateLimiter.release();
       }

@@ -95,7 +95,9 @@ async function main() {
     logger.info('All three reports generated successfully.');
     console.log('Reports saved in the reports/ directory.');
   } catch (error) {
-    logger.error('Project execution failed:', formatError(error));
+    logger.error(
+      `Project execution failed: ${formatError(error)}. Check your API key, GitHub access, and pull request details, then try again.`
+    );
     process.exitCode = 1;
   }
 }
